@@ -1,36 +1,27 @@
 import { useEffect, useState } from "react";
+import { reviewApi, type ProductReviewsResponse } from "@/api/reviewApi";
 
-export interface Review {
-  id: string | number;
-  author: string;      // adjust to your DTO (e.g. userName)
-  rating: number;
-  comment: string;
-  createdAt: string;
-}
+const EMPTY: ProductReviewsResponse = { averageRating: 0, reviewCount: 0, reviews: [] };
 
 export function useReviews(productId: string | number) {
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [data, setData] = useState<ProductReviewsResponse>(EMPTY);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!productId) return;
-    const controller = new AbortController();
+    let cancelled = false;
     setIsLoading(true);
+    setError(null);
 
-    fetch(`/api/products/${productId}/reviews`, { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => setReviews(Array.isArray(data) ? data : data.content ?? []))
-      .catch((e) => {
-        if (e.name !== "AbortError") setError(e.message);
-      })
-      .finally(() => setIsLoading(false));
+    reviewApi
+        .getForProduct(productId)
+        .then(({ data }) => { if (!cancelled) setData(data); })
+        .catch(() => { if (!cancelled) setError("Could not load reviews."); })
+        .finally(() => { if (!cancelled) setIsLoading(false); });
 
-    return () => controller.abort();
+    return () => { cancelled = true; };
   }, [productId]);
 
-  return { reviews, isLoading, error };
+  return { ...data, isLoading, error };
 }
