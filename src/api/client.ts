@@ -1,7 +1,25 @@
 import axios from "axios";
 
+declare global {
+  interface Window {
+    __ENV__?: {
+      VITE_API_URL?: string;
+    };
+  }
+}
+
+const getApiBaseUrl = (): string => {
+  const runtimeUrl = window.__ENV__?.VITE_API_URL?.trim();
+  if (runtimeUrl) return runtimeUrl.replace(/\/+$/, "");
+
+  const buildUrl = import.meta.env.VITE_API_URL?.trim();
+  if (buildUrl) return buildUrl.replace(/\/+$/, "");
+
+  return "http://localhost:8080";
+};
+
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: getApiBaseUrl(),
   headers: {
     "Content-Type": "application/json",
   },
