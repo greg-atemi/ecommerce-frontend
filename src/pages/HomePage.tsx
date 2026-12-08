@@ -1,13 +1,24 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/ecommerce/ProductCard";
-import { products } from "@/data/products";
-
-const CATEGORIES = ["Footwear", "Tops", "Bags", "Bottoms"];
+import { productApi, type Category } from "@/api/productApi";
+import type { Product } from "@/types";
 
 export function HomePage() {
-  const featured = products.slice(0, 4);
+  const [featured, setFeatured]     = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    productApi.getAll({ size: 4 })
+      .then(({ data }) => setFeatured(data.content.slice(0, 4)))
+      .catch(() => setFeatured([]));
+
+    productApi.getCategories()
+      .then(({ data }) => setCategories(Array.isArray(data) ? data : [])) // Ensure it's an array
+      .catch(() => setCategories([]));
+  }, []);
 
   return (
     <div>
@@ -27,7 +38,7 @@ export function HomePage() {
             <Button size="lg" asChild>
               <Link to="/products">Shop now</Link>
             </Button>
-            <Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white" asChild>
+            <Button size="lg" variant="alternative" className="border-white/30 text-white hover:bg-white/10 hover:text-white" asChild>
               <Link to="/collections">View collections</Link>
             </Button>
           </div>
@@ -37,21 +48,42 @@ export function HomePage() {
       {/* Categories */}
       <section className="container py-16">
         <h2 className="text-2xl font-bold tracking-tight">Shop by category</h2>
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {CATEGORIES.map((cat) => (
-            <Link
-              key={cat}
-              to={`/products?category=${cat}`}
-              className="group flex aspect-square items-end rounded-lg bg-muted p-4 transition-colors hover:bg-muted/80"
-            >
-              <div>
-                <p className="font-semibold">{cat}</p>
-                <p className="flex items-center gap-1 text-sm text-muted-foreground group-hover:text-primary transition-colors">
-                  Shop <ArrowRight className="h-3 w-3" />
-                </p>
-              </div>
-            </Link>
-          ))}
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {categories.length === 0 ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="aspect-[2/1] rounded-lg bg-muted animate-pulse" />
+            ))
+          ) : (
+            categories.map((cat) => (
+              <Link
+                key={cat.id}
+                to={`/products?category=${cat.name}`}
+                className="group relative flex aspect-[2/1] items-end overflow-hidden rounded-lg"
+              >
+                {/* Background image */}
+                {cat.imageUrl ? (
+                  <img
+                    src={cat.imageUrl}
+                    alt={cat.name}
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="absolute inset-0 h-full w-full bg-muted" />
+                )}
+
+                {/* Gradient overlay for text legibility */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+
+                {/* Content */}
+                <div className="relative p-4 text-white">
+                  <p className="font-semibold">{cat.name}</p>
+                  <p className="flex items-center gap-1 text-sm text-white/80 transition-colors group-hover:text-white">
+                    Shop <ArrowRight className="h-3 w-3" />
+                  </p>
+                </div>
+              </Link>
+            ))
+          )}
         </div>
       </section>
 
@@ -66,9 +98,15 @@ export function HomePage() {
           </Button>
         </div>
         <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {featured.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
+          {featured.length === 0 ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded-lg border bg-muted animate-pulse aspect-[3/4]" />
+            ))
+          ) : (
+            featured.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))
+          )}
         </div>
       </section>
 
