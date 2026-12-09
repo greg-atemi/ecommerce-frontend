@@ -48,3 +48,49 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to App VM
+    needs: docker-publish
+    runs-on: ubuntu-latest
+    # Optional: add `environment: production` to require manual approval
+    permissions:
+      contents: read
+      packages: read
+      id-token: write # needed for keyless auth to Google Cloud (Workload Identity Federation)
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Deploy over IAP tunnel
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMAGE="${REGISTRY}/${IMAGE_NAME}:sha-${GITHUB_SHA::7}"
+          
+          ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=accept-new \
+            -o "ProxyCommand=gcloud compute start-iap-tunnel app-vm 22 --listen-on-stdin --zone=europe-west1-b --project=${GCP_PROJECT_ID}" \
+            ubuntu@app-vm 'bash -s' <<EOF
+          set -euo pipefail
+          cd /home/ubuntu/workspace
+          bash deploy.sh frontend "${IMAGE}"
+          EOF
